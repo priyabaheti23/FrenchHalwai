@@ -48,13 +48,17 @@
     // (ItemName, ItemPrice, ItemDescription, ItemImages…). These are only the
     // fallback if the Config tab is blank.
     var CURRENT_ITEM = {
-        key: 'tiramisu',
-        name: 'Tiramisu',
-        price: 550,
-        servesText: 'Limited Edition · Serves 1',
-        description: 'Espresso-soaked sponge layered with airy mascarpone and bittersweet cocoa.',
-        allergens: 'Dairy, Gluten, Eggs',
-        images: ['assets/tiramisu_1.jpeg', 'assets/tiramisu_2.jpeg']
+        key: 'strawberry-fraisier',
+        name: 'Strawberry Fraisier',
+        servesText: 'Limited Edition · Serves 1 or 2',
+        description: 'Vanilla mousseline and fresh strawberries over delicate almond sponge.',
+        allergens: 'Dairy, Gluten, Eggs, Tree Nuts (Almond)',   // CONFIRM with recipe
+        // Two sizes. Prices must match ItemPrice / ItemPrice2 in the Sheet.
+        // stock = shown only until the Sheet answers (MaxStock / MaxStock2).
+        sizes: [
+            { label: 'Serves 1', price: 550, stock: 15, images: ['assets/strawberry_serves1_a.jpeg', 'assets/strawberry_serves1_b.jpeg'] },
+            { label: 'Serves 2', price: 900, stock: 15, images: ['assets/strawberry_serves2_a.jpeg', 'assets/strawberry_serves2_b.jpeg'] }
+        ]
     };
 
     // ── Where the dessert details come from ─────────────────────────────
@@ -85,7 +89,8 @@
     // re-checks real stock (Config tab MaxStock minus orders) before taking
     // any payment, and once it answers, the page quietly updates to the true
     // "Only N left". Keep MaxStock in the Config tab equal to this.
-    var DROP_STOCK = 15;
+    var DROP_STOCK = CURRENT_ITEM.sizes[0].stock + CURRENT_ITEM.sizes[1].stock;
+    CURRENT_ITEM.images = CURRENT_ITEM.sizes[0].images.concat(CURRENT_ITEM.sizes[1].images);
 
     // ── Drop schedule (IST) ────────────────────────────────────────────────
     // These three lines run the entire drop. To schedule the next one, change
@@ -94,9 +99,9 @@
     //                     signups; ordering is closed
     //   PREORDER_CUTOFF — after this ordering closes again
     //   DELIVERY_SLOT   — the pickup/delivery line shown on the page
-    var BOOKING_OPENS   = new Date('2026-10-01T00:00:00+05:30');   // already passed — Tiramisu is OPEN
-    var PREORDER_CUTOFF = new Date('2026-10-09T21:00:00+05:30');
-    var DELIVERY_SLOT   = '10 October · 9am – 11am';
+    var BOOKING_OPENS   = new Date('2026-12-12T00:00:00+05:30');   // ON HOLD: set to the real opening time before launch
+    var PREORDER_CUTOFF = new Date('2026-12-11T21:00:00+05:30');
+    var DELIVERY_SLOT   = '12 December · 9am – 11am';
 
     // Where people are sent once this drop sells out.
     var NEXT_DROP_DATE  = new Date('2026-11-14T11:00:00+05:30');
@@ -120,7 +125,38 @@
 
     var maxStock = DROP_STOCK;
     var stockRemaining = DROP_STOCK;
-    var cartQty = 0;              // there's only ever one item in the bag: CURRENT_ITEM
+    var cartQty = 0;              // total boxes in the bag (both sizes)
+    var cart = [0, 0];            // boxes of each size
+    var sizeStock = [CURRENT_ITEM.sizes[0].stock, CURRENT_ITEM.sizes[1].stock];
+    // Serves 2 is sold only once the Sheet script confirms it knows two sizes,
+    // otherwise an old script would charge it at the Serves 1 price.
+    var twoSizesReady = false;
+    function sizeSubtotal() { return CURRENT_ITEM.sizes[0].price * cart[0] + CURRENT_ITEM.sizes[1].price * cart[1]; }
+    function sizeCanAdd(i) { return (i === 0 || twoSizesReady || !!PREVIEW) && cart[i] < sizeStock[i]; }
+    function itemsText() {
+        var parts = [];
+        CURRENT_ITEM.sizes.forEach(function (z, i) { if (cart[i]) parts.push('(' + z.label + ') x' + cart[i]); });
+        return CURRENT_ITEM.name + ' ' + parts.join(', ');
+    }
+    function stepper(i) {
+        return '<div class="qty-control">' +
+            '<span class="qty-btn" data-action="dec" data-size="' + i + '">−</span>' +
+            '<span class="font-bold">' + cart[i] + '</span>' +
+            '<span class="qty-btn" data-action="add" data-size="' + i + '">+</span></div>';
+    }
+    function sizeRows() {
+        var percent = appliedCoupon && appliedCoupon.type === 'percent' ? appliedCoupon.value : 0;
+        return CURRENT_ITEM.sizes.map(function (z, i) {
+            var price = percent ? '<span class="price-orig">₹' + z.price + '</span>₹' + Math.round(z.price * (1 - percent / 100)) : '₹' + z.price;
+            var control = cart[i] ? stepper(i)
+                : sizeCanAdd(i) ? '<button type="button" data-action="add" data-size="' + i + '" class="btn-luxury">Add to Bag</button>'
+                : '<span class="text-[10px] uppercase text-stone-400 font-bold">' + (sizeStock[i] <= 0 && (i === 0 || twoSizesReady) ? 'Sold out' : 'Unavailable') + '</span>';
+            return '<div class="flex justify-between items-center border-t pt-4 mt-4">' +
+                '<button type="button" class="text-left" data-action="gallery-go" data-index="' + (i * 2) + '">' +
+                    '<span class="block text-[10px] uppercase text-stone-400 font-bold tracking-widest">' + z.label + '</span>' +
+                    '<span class="text-xl font-light gold-text">' + price + '</span></button>' + control + '</div>';
+        }).join('');
+    }
     var DELIVERY_FEES = { koramangala: 0, '7km': 100, '10km': 150 };
     var dropInactive = false;     // true when the Sheet's MaxStock is 0 — no drop is running
     var stockLoaded = false;      // false until the Sheet has answered once
@@ -252,6 +288,7 @@
         postJson({
             action: 'createOrder',
             qty: orderData.qty,
+            qty2: orderData.qty2,
             method: orderData.method,
             delivery_zone: orderData.delivery_zone,
             coupon_code: orderData.coupon_code,
@@ -385,7 +422,6 @@
         $('itemServesText').textContent = CURRENT_ITEM.servesText;
         $('itemDescription').textContent = CURRENT_ITEM.description;
         $('itemAllergens').textContent = CURRENT_ITEM.allergens;
-        $('itemPrice').textContent = '₹' + CURRENT_ITEM.price;
 
         var slotEl = $('deliverySlotText');
         if (slotEl) slotEl.textContent = DELIVERY_SLOT;
@@ -494,7 +530,8 @@
         if (cfg.itemallergens)   CURRENT_ITEM.allergens   = String(cfg.itemallergens);
 
         var price = Number(cfg.itemprice);
-        if (Number.isFinite(price) && price > 0) CURRENT_ITEM.price = price;
+        if (Number.isFinite(price) && price > 0) CURRENT_ITEM.sizes[0].price = price;
+        if (Number(cfg.itemprice2) > 0) CURRENT_ITEM.sizes[1].price = Number(cfg.itemprice2);
 
         if (cfg.itemimages) {
             var imgs = String(cfg.itemimages).split(',')
@@ -563,6 +600,9 @@
         stockUnknown = false;
         stockLoaded = true;
         var remaining = Number(data.remaining);
+        twoSizesReady = Number.isFinite(Number(data.remaining2));
+        if (twoSizesReady) sizeStock = [Number(data.remaining1) || 0, Number(data.remaining2) || 0];
+        else sizeStock = [Number.isFinite(remaining) ? remaining : maxStock, 0];
         applyStock(Number.isFinite(remaining) ? remaining : maxStock);
         renderPastDrops();   // after the phase is known, so the on-sale item can be hidden from the archive
     }
@@ -588,7 +628,8 @@
 
     function applyStock(remaining) {
         stockRemaining = dropInactive ? 0 : Math.max(0, Math.min(maxStock, remaining));
-        if (cartQty > stockRemaining) cartQty = stockRemaining;
+        cart = cart.map(function (n, i) { return Math.min(n, sizeStock[i], stockRemaining); });
+        cartQty = cart[0] + cart[1];
         updateUI();
     }
 
@@ -629,21 +670,22 @@
     }
 
     // ── Cart ────────────────────────────────────────────────
-    function addToCart() {
+    function addToCart(i) {
         if (dropInactive) { alert('There is no drop running right now. Join the waitlist and we\u2019ll message you when the next one opens.'); return; }
         if (!bookingOpen) { alert('Booking opens ' + formatDropDate(BOOKING_OPENS) + ' at 11am. Join the waitlist and we\'ll message you.'); return; }
         if (preorderClosed) { alert('Preorders have closed for this drop.'); return; }
         if (stockRemaining <= 0) { return; }
-        if (cartQty >= stockRemaining) {
-            alert("Only " + stockRemaining + " " + CURRENT_ITEM.name + " available for this drop. You've added the maximum.");
+        if (!sizeCanAdd(i)) {
+            alert('No more ' + CURRENT_ITEM.sizes[i].label + ' boxes available for this drop.');
             return;
         }
+        cart[i]++;
         cartQty++;
         updateUI();
         recheckCoupon();
     }
 
-    function removeFromCart() { if (cartQty > 0) { cartQty--; updateUI(); recheckCoupon(); } }
+    function removeFromCart(i) { if (cart[i] > 0) { cart[i]--; cartQty--; updateUI(); recheckCoupon(); } }
 
     // A code like BDAY20 only covers a set number of boxes, so changing the
     // quantity re-asks the server whether the code still fits.
@@ -657,7 +699,7 @@
             applyCoupon();
         }, 400);
     }
-    function clearItem() { cartQty = 0; updateUI(); }
+    function clearItem() { cart = [0, 0]; cartQty = 0; updateUI(); }
 
     // ── Coupons — always validated on the server, one code at a time ───────
     function applyCoupon() {
@@ -943,21 +985,7 @@
                 cardMsg.textContent = '';
             }
 
-            if (cartQty > 0) {
-                qtyBox.innerHTML =
-                    '<div class="flex items-center gap-3">' +
-                        '<svg data-action="clear" class="delete-icon w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">' +
-                            '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>' +
-                        '</svg>' +
-                        '<div class="qty-control">' +
-                            '<span class="qty-btn" data-action="dec">−</span>' +
-                            '<span class="font-bold">' + cartQty + '</span>' +
-                            '<span class="qty-btn" data-action="add">+</span>' +
-                        '</div>' +
-                    '</div>';
-            } else {
-                qtyBox.innerHTML = '<button type="button" data-action="add" class="btn-luxury">Add to Bag</button>';
-            }
+            qtyBox.innerHTML = sizeRows();
         }
 
         $('bagCount').innerText = cartQty;
@@ -986,7 +1014,7 @@
             if (mapsField) mapsField.value = '';
         }
 
-        var sub = CURRENT_ITEM.price * cartQty;
+        var sub = sizeSubtotal();
         var fee = isDel ? (DELIVERY_FEES[$('zoneSelect').value] || 0) : 0;
 
         var discount = 0;
@@ -1057,19 +1085,8 @@
         }
 
         // The same on the product card, so the saving is visible there too.
-        var cardPrice = $('itemPrice');
-        if (cardPrice) {
-            cardPrice.innerHTML = '';
-            if (appliedCoupon && appliedCoupon.type === 'percent' && appliedCoupon.value > 0) {
-                var o = document.createElement('span');
-                o.className = 'price-orig';
-                o.textContent = '\u20b9' + CURRENT_ITEM.price;
-                cardPrice.appendChild(o);
-                cardPrice.appendChild(document.createTextNode('\u20b9' + Math.round(CURRENT_ITEM.price * (1 - appliedCoupon.value / 100))));
-            } else {
-                cardPrice.appendChild(document.createTextNode('\u20b9' + CURRENT_ITEM.price));
-            }
-        }
+        var card = $('main-qty');
+        if (card && card.querySelector('[data-action="gallery-go"]')) card.innerHTML = sizeRows();
 
         var payBtn = $('payBtn');
         if (payBtn && !payBtn.disabled) {
@@ -1080,23 +1097,12 @@
     }
 
     function renderModalItems() {
-        var items = '';
-        if (cartQty > 0) {
-            items +=
-                '<div class="flex justify-between items-center border-b pb-4">' +
-                    '<div class="flex items-center gap-3">' +
-                        '<svg data-action="clear" class="delete-icon w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">' +
-                            '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>' +
-                        '</svg>' +
-                        '<span class="font-serif italic text-lg">' + CURRENT_ITEM.name + '</span>' +
-                    '</div>' +
-                    '<div class="qty-control">' +
-                        '<span class="qty-btn" data-action="dec">−</span>' +
-                        '<span class="font-bold text-sm">' + cartQty + '</span>' +
-                        '<span class="qty-btn" data-action="add">+</span>' +
-                    '</div>' +
-                '</div>';
-        }
+        var items = CURRENT_ITEM.sizes.map(function (z, i) {
+            if (!cart[i]) return '';
+            return '<div class="flex justify-between items-center border-b pb-4">' +
+                '<span class="font-serif italic text-lg">' + CURRENT_ITEM.name + ' · ' + z.label + '</span>' +
+                stepper(i) + '</div>';
+        }).join('');
         $('modalItems').innerHTML = items;
     }
 
@@ -1135,8 +1141,8 @@
         if (!el) return;
         var action = el.getAttribute('data-action');
 
-        if (action === 'add')              { addToCart(); }
-        else if (action === 'dec')         { removeFromCart(); }
+        if (action === 'add')              { addToCart(Number(el.getAttribute('data-size')) || 0); }
+        else if (action === 'dec')         { removeFromCart(Number(el.getAttribute('data-size')) || 0); }
         else if (action === 'clear')       { clearItem(); }
         else if (action === 'open-cart')   { openCart(); }
         else if (action === 'close-cart')  { closeCart(); }
@@ -1192,6 +1198,8 @@
         if (cartQty === 0) { alert("Your bag is empty."); return; }
         if (cartQty > stockRemaining) { alert("Only " + stockRemaining + " " + CURRENT_ITEM.name + " available. Please reduce your quantity."); return; }
 
+        if (cart[0] > sizeStock[0] || cart[1] > sizeStock[1]) { alert('Some boxes just sold out. Please reduce your quantity.'); return; }
+
         var btn = form.querySelector('button[type="submit"]');
         btn.innerText = "Processing...";
         btn.disabled = true;
@@ -1213,8 +1221,9 @@
             receiver_name:   isGift ? fd.get('receiver_name')  : "N/A",
             receiver_phone:  isGift ? fd.get('receiver_phone') : "N/A",
             method:          $('methodSelect').value,
-            items_ordered:   CURRENT_ITEM.name + ' x' + cartQty,
+            items_ordered:   itemsText(),
             qty:             cartQty,
+            qty2:            cart[1],
             delivery_zone:   isDel ? $('zoneSelect').value : "N/A",
             delivery_fee:    isDel ? (DELIVERY_FEES[$('zoneSelect').value] || 0) : 0,
             coupon_code:     appliedCoupon ? appliedCoupon.code : "None",
