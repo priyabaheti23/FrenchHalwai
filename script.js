@@ -49,7 +49,7 @@
     // fallback if the Config tab is blank.
     var CURRENT_ITEM = {
         key: 'strawberry-fraisier',
-        name: 'Strawberry Fraisier',
+        name: 'Fraisier',
         servesText: 'Limited Edition · Serves 1 or 2',
         description: 'Vanilla mousseline and fresh strawberries over delicate almond sponge.',
         allergens: 'Dairy, Gluten, Eggs, Tree Nuts (Almond)',   // CONFIRM with recipe
