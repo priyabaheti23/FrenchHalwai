@@ -51,8 +51,8 @@
         key: 'strawberry-fraisier',
         name: 'Fraisier',
         servesText: 'Limited Edition · Serves 1 or 2',
-        description: 'Vanilla mousseline and fresh strawberries over delicate almond sponge.',
-        allergens: 'Dairy, Gluten, Eggs, Tree Nuts (Almond)',   // CONFIRM with recipe
+        description: 'Vanilla mousseline and fresh strawberries over delicate sponge.',
+        allergens: 'Dairy, Gluten, Eggs',   // CONFIRM with recipe
         // Two sizes. Prices must match ItemPrice / ItemPrice2 in the Sheet.
         // stock = shown only until the Sheet answers (MaxStock / MaxStock2).
         sizes: [
