@@ -522,16 +522,18 @@
         if (!cfg) return;
         SHEET_CONFIG = cfg;
 
+        // Prices always follow the Sheet, because the order script charges
+        // from the Sheet. The numbers in this file are only a fallback.
+        var price = Number(cfg.itemprice);
+        if (Number.isFinite(price) && price > 0) CURRENT_ITEM.sizes[0].price = price;
+        if (Number(cfg.itemprice2) > 0) CURRENT_ITEM.sizes[1].price = Number(cfg.itemprice2);
+
         if (!USE_SHEET_ITEM_CONFIG) return;   // test page: keep the file's item + dates
 
         if (cfg.itemname)        CURRENT_ITEM.name        = String(cfg.itemname);
         if (cfg.itemdescription) CURRENT_ITEM.description = String(cfg.itemdescription);
         if (cfg.itemserves)      CURRENT_ITEM.servesText  = String(cfg.itemserves);
         if (cfg.itemallergens)   CURRENT_ITEM.allergens   = String(cfg.itemallergens);
-
-        var price = Number(cfg.itemprice);
-        if (Number.isFinite(price) && price > 0) CURRENT_ITEM.sizes[0].price = price;
-        if (Number(cfg.itemprice2) > 0) CURRENT_ITEM.sizes[1].price = Number(cfg.itemprice2);
 
         if (cfg.itemimages) {
             var imgs = String(cfg.itemimages).split(',')
