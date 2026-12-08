@@ -104,7 +104,7 @@
     var DELIVERY_SLOT   = '12 December · 9am – 11am';
 
     // Where people are sent once this drop sells out.
-    var NEXT_DROP_DATE  = new Date('2026-11-14T11:00:00+05:30');
+    var NEXT_DROP_DATE  = new Date('2026-12-12T11:00:00+05:30');
 
     // ═══════════════════════════════════════════════════════════════════════
     // Below this line is site logic — safe to leave alone.
